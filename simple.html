@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Менеджер буфера обмена</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+
+        .search-input {
+            flex: 1;
+            max-width: 300px;
+            padding: 10px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+
+        .clear-button {
+            padding: 10px 20px;
+            background: #ff4757;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .clear-button:hover {
+            background: #ff3742;
+        }
+
+        .settings-button {
+            padding: 10px 20px;
+            background: #5a67d8;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .settings-button:hover {
+            background: #4c51bf;
+        }
+
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 12px;
+            padding: 0;
+            max-width: 500px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .modal-header h3 {
+            margin: 0;
+            color: white;
+        }
+
+        .close-button {
+            background: none;
+            border: none;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-body {
+            padding: 20px;
+        }
+
+        .setting-group {
+            margin-bottom: 20px;
+        }
+
+        .setting-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: white;
+        }
+
+        .hotkey-input {
+            width: 70%;
+            padding: 8px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            margin-right: 10px;
+        }
+
+        .save-button {
+            padding: 8px 16px;
+            background: #2ed573;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .save-button:hover {
+            background: #26d467;
+        }
+
+        .setting-info {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 15px;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+
+        .setting-info ul {
+            margin: 8px 0;
+            padding-left: 20px;
+        }
+
+        .setting-info li {
+            margin: 4px 0;
+        }
+
+        .clipboard-items {
+            flex: 1;
+            position: relative;
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .items-container {
+            height: 100%;
+            overflow-y: auto;
+            padding: 15px;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+        }
+
+        .items-container::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .items-container::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+
+        .items-container::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.4);
+            border-radius: 4px;
+        }
+
+        .items-container::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.6);
+        }
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.4) transparent;
+        }
+            scrollbar-width: thin;
+            scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+        }
+
+        .virtual-scroll-container::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .virtual-scroll-container::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+
+        .virtual-scroll-container::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+
+        .virtual-scroll-container::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+
+        .virtual-scroll-content {
+            position: relative;
+        }
+
+        .virtual-item {
+            position: absolute;
+            left: 0;
+            right: 0;
+            padding: 15px;
+            transition: all 0.2s ease;
+        }
+
+        .clipboard-item {
+            background: rgba(255, 255, 255, 0.25);
+            border-radius: 8px;
+            padding: 15px;
+            margin-bottom: 10px;
+            transition: all 0.2s ease;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .clipboard-item:hover {
+            transform: translateY(-1px);
+            background: rgba(255, 255, 255, 0.35);
+            cursor: pointer;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            border-color: rgba(255, 255, 255, 0.4);
+        }
+
+        .item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            font-size: 12px;
+            opacity: 0.8;
+        }
+
+        .item-content {
+            font-family: 'Consolas', monospace;
+            font-size: 14px;
+            line-height: 1.4;
+            word-break: break-word;
+            max-height: 80px;
+            overflow: hidden;
+            margin-bottom: 10px;
+            position: relative;
+        }
+
+        .text-content {
+            background: rgba(255, 255, 255, 0.15);
+            padding: 10px;
+            border-radius: 6px;
+            border-left: 3px solid rgba(255, 255, 255, 0.5);
+            white-space: pre-wrap;
+            font-size: 13px;
+            line-height: 1.4;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+        }
+
+        .image-preview {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(255, 255, 255, 0.15);
+            padding: 10px;
+            border-radius: 6px;
+            border-left: 3px solid rgba(255, 255, 255, 0.5);
+        }
+
+        .image-thumbnail {
+            width: 60px;
+            height: 60px;
+            border-radius: 4px;
+            object-fit: cover;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            flex-shrink: 0;
+        }
+
+        .image-info {
+            flex: 1;
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .content-type-badge {
+            display: inline-block;
+            background: rgba(255, 255, 255, 0.3);
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            margin-left: 8px;
+            font-weight: bold;
+            color: rgba(255, 255, 255, 0.9);
+        }
+
+        .item-actions {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+        }
+
+        .copy-button, .delete-button {
+            padding: 5px 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: bold;
+        }
+
+        .copy-button {
+            background: #2ed573;
+            color: white;
+        }
+
+        .delete-button {
+            background: #ff4757;
+            color: white;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 50px;
+            opacity: 0.7;
+        }
+
+        .footer {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 12px;
+            opacity: 0.8;
+        }
+
+        .clipboard-items::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .clipboard-items::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+        }
+
+        .clipboard-items::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>📋 Менеджер буфера обмена</h1>
+            <p>Автоматически сохраняет всё, что вы копируете</p>
+        </div>
+
+        <div class="controls">
+            <input type="text" id="searchInput" class="search-input" placeholder="Поиск по содержимому...">
+            <button id="settingsButton" class="settings-button">⚙️ Настройки</button>
+            <button id="clearButton" class="clear-button">Очистить всё</button>
+        </div>
+
+        <!-- Модальное окно настроек -->
+        <div id="settingsModal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>⚙️ Настройки</h3>
+                    <button id="closeSettings" class="close-button">×</button>
+                </div>
+                <div class="modal-body">
+                    <div class="setting-group">
+                        <label for="hotkeyInput">Горячие клавиши для показа/скрытия:</label>
+                        <input type="text" id="hotkeyInput" class="hotkey-input" placeholder="CommandOrControl+Shift+V">
+                        <button id="saveHotkey" class="save-button">Сохранить</button>
+                    </div>
+                    <div class="setting-info">
+                        <p><strong>💡 Как это работает:</strong></p>
+                        <ul>
+                            <li>Горячие клавиши показывают окно БЕЗ потери фокуса активного окна</li>
+                            <li>Клик по элементу копирует его в буфер и скрывает окно</li>
+                            <li>Затем просто нажмите Ctrl+V для вставки в активное поле</li>
+                        </ul>
+                        <p><strong>Доступные модификаторы:</strong></p>
+                        <ul>
+                            <li>CommandOrControl (Ctrl на Windows/Linux, Cmd на Mac)</li>
+                            <li>Alt</li>
+                            <li>Shift</li>
+                        </ul>
+                        <p><strong>Примеры:</strong></p>
+                        <ul>
+                            <li>CommandOrControl+Shift+V</li>
+                            <li>Alt+Space</li>
+                            <li>CommandOrControl+Alt+C</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="clipboardItems" class="clipboard-items">
+            <div class="items-container" id="itemsContainer">
+                <div class="empty-state">
+                    <h3>Буфер обмена пуст</h3>
+                    <p>Скопируйте что-нибудь, чтобы начать!</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>💡 Клик по элементу = копирование + скрытие (затем Ctrl+V) | <span id="currentHotkey">Ctrl+Shift+V</span> - показать без потери фокуса | Всего элементов: <span id="itemCount">0</span></p>
+        </div>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+        
+        let clipboardItems = [];
+        let filteredItems = [];
+        let searchTerm = '';
+        const MAX_VISIBLE_ITEMS = 50; // Показываем максимум 50 элементов для производительности
+
+        // Элементы DOM
+        const itemsContainer = document.getElementById('itemsContainer');
+        const searchInput = document.getElementById('searchInput');
+        const clearButton = document.getElementById('clearButton');
+        const settingsButton = document.getElementById('settingsButton');
+        const settingsModal = document.getElementById('settingsModal');
+        const closeSettings = document.getElementById('closeSettings');
+        const hotkeyInput = document.getElementById('hotkeyInput');
+        const saveHotkey = document.getElementById('saveHotkey');
+        const itemCount = document.getElementById('itemCount');
+        const currentHotkeySpan = document.getElementById('currentHotkey');
+
+        // Загружаем существующие элементы
+        async function loadItems() {
+            clipboardItems = await ipcRenderer.invoke('get-clipboard-items');
+            const hotkey = await ipcRenderer.invoke('get-hotkey');
+            currentHotkeySpan.textContent = hotkey;
+            hotkeyInput.value = hotkey;
+            renderItems();
+        }
+
+        // Инициализация виртуальной прокрутки
+        function initVirtualScroll() {
+            containerHeight = scrollContainer.clientHeight;
+            visibleCount = Math.ceil(containerHeight / ITEM_HEIGHT) + BUFFER_SIZE * 2;
+            
+            scrollContainer.addEventListener('scroll', handleScroll);
+            window.addEventListener('resize', handleResize);
+        }
+
+        // Обработка прокрутки (упрощенная для скорости)
+        function handleScroll() {
+            const scrollTop = scrollContainer.scrollTop;
+            const newVisibleStart = Math.floor(scrollTop / ITEM_HEIGHT);
+            const newVisibleEnd = Math.min(newVisibleStart + visibleCount, filteredItems.length);
+            
+            if (newVisibleStart !== visibleStart || newVisibleEnd !== visibleEnd) {
+                visibleStart = Math.max(0, newVisibleStart - BUFFER_SIZE);
+                visibleEnd = Math.min(filteredItems.length, newVisibleEnd + BUFFER_SIZE);
+                renderVisibleItems();
+            }
+        }
+
+        // Обработка прокрутки
+        function handleScroll() {
+            const scrollTop = scrollContainer.scrollTop;
+            const newVisibleStart = Math.floor(scrollTop / ITEM_HEIGHT);
+            const newVisibleEnd = Math.min(newVisibleStart + visibleCount, filteredItems.length);
+            
+            if (newVisibleStart !== visibleStart || newVisibleEnd !== visibleEnd) {
+                visibleStart = Math.max(0, newVisibleStart - BUFFER_SIZE);
+                visibleEnd = Math.min(filteredItems.length, newVisibleEnd + BUFFER_SIZE);
+                renderVisibleItems();
+            }
+        }
+
+        // Обработка изменения размера окна
+        function handleResize() {
+            containerHeight = scrollContainer.clientHeight;
+            visibleCount = Math.ceil(containerHeight / ITEM_HEIGHT) + BUFFER_SIZE * 2;
+            handleScroll();
+        }
+
+        // Отображение только видимых элементов
+        function renderVisibleItems() {
+            if (filteredItems.length === 0) {
+                scrollContent.innerHTML = `
+                    <div class="empty-state" style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center;">
+                        <h3>${clipboardItems.length === 0 ? 'Буфер обмена пуст' : 'Ничего не найдено'}</h3>
+                        <p>${clipboardItems.length === 0 ? 'Скопируйте что-нибудь, чтобы начать!' : 'Попробуйте изменить поисковый запрос'}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Устанавливаем общую высоту контента
+            scrollContent.style.height = `${filteredItems.length * ITEM_HEIGHT}px`;
+            
+            // Очищаем контейнер
+            scrollContent.innerHTML = '';
+            
+            // Отображаем только видимые элементы БЕЗ анимации для скорости
+            for (let i = visibleStart; i < visibleEnd; i++) {
+                const item = filteredItems[i];
+                if (!item) continue;
+                
+                const itemElement = createItemElement(item, i);
+                itemElement.style.top = `${i * ITEM_HEIGHT}px`;
+                itemElement.style.height = `${ITEM_HEIGHT}px`;
+                
+                scrollContent.appendChild(itemElement);
+            }
+        }
+
+        // Создание элемента списка
+        function createItemElement(item, index) {
+            const div = document.createElement('div');
+            div.className = 'virtual-item clipboard-item';
+            div.onclick = () => pasteAndHide(item);
+            
+            // Определяем тип и размер контента
+            const contentInfo = getContentInfo(item);
+            
+            div.innerHTML = `
+                <div class="item-header">
+                    <span>${item.type === 'text' ? '📝 Текст' : '🖼️ Изображение'}${contentInfo.badge}</span>
+                    <span>${item.timestamp}</span>
+                </div>
+                <div class="item-content">
+                    ${item.type === 'text' 
+                        ? `<div class="text-content">${escapeHtml(truncateText(item.content, 200))}</div>`
+                        : `<div class="image-preview">
+                             <img src="${item.content}" alt="Preview" class="image-thumbnail" 
+                                  onerror="this.style.display='none'; this.nextElementSibling.style.display='block';">
+                             <div class="image-info" style="display: none;">
+                                 🖼️ Ошибка загрузки<br>
+                                 <small>${contentInfo.size}</small>
+                             </div>
+                             <div class="image-info">
+                                 Изображение<br>
+                                 <small>${contentInfo.size}</small>
+                             </div>
+                           </div>`
+                    }
+                </div>
+                <div class="item-actions" onclick="event.stopPropagation()">
+                    <button class="copy-button" onclick="copyItem(${JSON.stringify(item).replace(/"/g, '&quot;')})">Копировать</button>
+                    <button class="delete-button" onclick="deleteItem(${item.id})">Удалить</button>
+                </div>
+            `;
+            
+            return div;
+        }
+
+        // Получение информации о содержимом
+        function getContentInfo(item) {
+            if (item.type === 'text') {
+                const wordCount = item.content.split(/\s+/).length;
+                const charCount = item.content.length;
+                let badge = '';
+                
+                if (charCount > 1000) {
+                    badge = `<span class="content-type-badge">Длинный</span>`;
+                } else if (wordCount > 50) {
+                    badge = `<span class="content-type-badge">Средний</span>`;
+                } else {
+                    badge = `<span class="content-type-badge">${charCount} симв.</span>`;
+                }
+                
+                return { badge, size: `${charCount} символов` };
+            } else {
+                const sizeKB = Math.round(item.content.length / 1024);
+                let badge = '';
+                
+                if (sizeKB > 500) {
+                    badge = `<span class="content-type-badge">Большое</span>`;
+                } else if (sizeKB > 100) {
+                    badge = `<span class="content-type-badge">Среднее</span>`;
+                } else {
+                    badge = `<span class="content-type-badge">${sizeKB}KB</span>`;
+                }
+                
+                return { badge, size: `${sizeKB} KB` };
+            }
+        }
+
+        // Экранирование HTML
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // Основная функция рендеринга
+        function renderItems() {
+            // Фильтруем элементы
+            filteredItems = clipboardItems.filter(item => {
+                if (item.type === 'text') {
+                    return item.content.toLowerCase().includes(searchTerm.toLowerCase());
+                } else {
+                    return true;
+                }
+            });
+
+            itemCount.textContent = clipboardItems.length;
+            
+            // Сбрасываем прокрутку при новом поиске
+            scrollContainer.scrollTop = 0;
+            visibleStart = 0;
+            visibleEnd = Math.min(visibleCount, filteredItems.length);
+            
+            renderVisibleItems();
+        }
+
+        // Обрезаем длинный текст
+        function truncateText(text, maxLength) {
+            if (text.length <= maxLength) return text;
+            return text.substring(0, maxLength) + '...';
+        }
+
+        // Копируем элемент
+        async function copyItem(item) {
+            console.log('Копируем элемент:', item.type);
+            await ipcRenderer.invoke('copy-to-clipboard', item);
+        }
+
+        // Вставляем элемент и скрываем окно
+        async function pasteAndHide(item) {
+            console.log('Копируем элемент в буфер:', item.type);
+            
+            // Показываем уведомление
+            showNotification('Скопировано! Нажмите Ctrl+V для вставки');
+            
+            await ipcRenderer.invoke('paste-and-hide', item);
+        }
+
+        // Показываем временное уведомление
+        function showNotification(message) {
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: rgba(46, 213, 115, 0.9);
+                color: white;
+                padding: 12px 20px;
+                border-radius: 8px;
+                font-weight: bold;
+                z-index: 10000;
+                animation: slideIn 0.3s ease;
+            `;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.remove();
+            }, 2000);
+        }
+
+        // Удаляем элемент
+        async function deleteItem(itemId) {
+            clipboardItems = await ipcRenderer.invoke('delete-clipboard-item', itemId);
+            renderItems();
+        }
+
+        // Очищаем всё
+        async function clearAll() {
+            if (confirm('Вы уверены, что хотите очистить весь буфер обмена?')) {
+                clipboardItems = await ipcRenderer.invoke('clear-all-items');
+                renderItems();
+            }
+        }
+
+        // События
+        searchInput.addEventListener('input', (e) => {
+            searchTerm = e.target.value;
+            renderItems();
+        });
+
+        clearButton.addEventListener('click', clearAll);
+
+        // Настройки
+        settingsButton.addEventListener('click', () => {
+            settingsModal.style.display = 'flex';
+        });
+
+        closeSettings.addEventListener('click', () => {
+            settingsModal.style.display = 'none';
+        });
+
+        settingsModal.addEventListener('click', (e) => {
+            if (e.target === settingsModal) {
+                settingsModal.style.display = 'none';
+            }
+        });
+
+        saveHotkey.addEventListener('click', async () => {
+            const newHotkey = hotkeyInput.value.trim();
+            if (newHotkey) {
+                const result = await ipcRenderer.invoke('set-hotkey', newHotkey);
+                if (result.success) {
+                    currentHotkeySpan.textContent = newHotkey;
+                    settingsModal.style.display = 'none';
+                    alert('Горячие клавиши успешно изменены!');
+                } else {
+                    alert('Ошибка: ' + result.error);
+                }
+            }
+        });
+
+        // Слушаем обновления буфера обмена
+        ipcRenderer.on('clipboard-updated', (event, newItems) => {
+            console.log('Получено обновление буфера обмена:', newItems.length, 'элементов');
+            clipboardItems = newItems;
+            renderItems();
+        });
+
+        // Загружаем при старте
+        loadItems();
+
+        // Инициализируем виртуальную прокрутку после загрузки
+        setTimeout(() => {
+            initVirtualScroll();
+            console.log('Виртуальная прокрутка инициализирована');
+        }, 100);
+    </script>
+</body>
+</html>

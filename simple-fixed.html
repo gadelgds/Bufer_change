@@ -1,0 +1,1400 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Менеджер буфера обмена</title>
+    <style>
+        :root {
+            --bg-gradient-start: #f5f7fa;
+            --bg-gradient-end: #c3cfe2;
+            --text-primary: #1d1d1f;
+            --text-secondary: #86868b;
+            --card-bg: rgba(255, 255, 255, 0.7);
+            --card-bg-solid: rgba(255, 255, 255, 0.95);
+            --input-bg: rgba(255, 255, 255, 0.9);
+            --border-color: rgba(0, 0, 0, 0.06);
+            --shadow-color: rgba(0, 0, 0, 0.1);
+            --accent-color: #007aff;
+            --accent-bg: rgba(0, 122, 255, 0.05);
+            --green-color: #34c759;
+            --red-color: #ff3b30;
+            --hover-bg: rgba(0, 0, 0, 0.05);
+        }
+
+        body.dark-theme {
+            --bg-gradient-start: #1a1a1a;
+            --bg-gradient-end: #2d2d2d;
+            --text-primary: #f5f5f7;
+            --text-secondary: #98989d;
+            --card-bg: rgba(30, 30, 30, 0.7);
+            --card-bg-solid: rgba(30, 30, 30, 0.95);
+            --input-bg: rgba(40, 40, 40, 0.9);
+            --border-color: rgba(255, 255, 255, 0.1);
+            --shadow-color: rgba(0, 0, 0, 0.3);
+            --accent-color: #0a84ff;
+            --accent-bg: rgba(10, 132, 255, 0.1);
+            --green-color: #30d158;
+            --red-color: #ff453a;
+            --hover-bg: rgba(255, 255, 255, 0.05);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', sans-serif;
+            background: linear-gradient(135deg, var(--bg-gradient-start) 0%, var(--bg-gradient-end) 100%);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            transition: background 0.3s ease, color 0.3s ease;
+        }
+
+        .container {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            background: transparent;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            justify-content: center;
+        }
+
+        .search-container {
+            position: relative;
+            flex: 1;
+            max-width: 500px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 11px 16px 11px 40px;
+            border: none;
+            border-radius: 10px;
+            font-size: 15px;
+            background: var(--input-bg);
+            backdrop-filter: blur(20px);
+            color: var(--text-primary);
+            outline: none;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 8px var(--shadow-color);
+        }
+
+        .search-input:focus {
+            background: var(--card-bg-solid);
+            box-shadow: 0 4px 16px var(--shadow-color);
+            transform: translateY(-1px);
+        }
+
+        .search-input::placeholder {
+            color: var(--text-secondary);
+        }
+
+        .search-icon {
+            position: absolute;
+            left: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-secondary);
+            font-size: 16px;
+            pointer-events: none;
+        }
+
+        .search-clear {
+            position: absolute;
+            right: 10px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: var(--hover-bg);
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 14px;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            transition: all 0.2s;
+        }
+
+        .search-clear:hover {
+            background: var(--hover-bg);
+            color: var(--text-primary);
+        }
+
+        .search-container:hover .search-clear,
+        .search-input:focus ~ .search-clear {
+            opacity: 1;
+        }
+
+        .clear-button, .settings-button, .theme-toggle {
+            padding: 11px 18px;
+            color: var(--accent-color);
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-weight: 500;
+            font-size: 15px;
+            background: var(--input-bg);
+            backdrop-filter: blur(20px);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 2px 8px var(--shadow-color);
+        }
+
+        .clear-button:hover, .settings-button:hover, .theme-toggle:hover {
+            background: var(--card-bg-solid);
+            box-shadow: 0 4px 16px var(--shadow-color);
+            transform: translateY(-1px);
+        }
+
+        .clear-button:active, .settings-button:active, .theme-toggle:active {
+            transform: scale(0.98);
+        }
+
+        .clear-button {
+            color: var(--red-color);
+        }
+
+        .theme-toggle {
+            padding: 11px 14px;
+            font-size: 18px;
+        }
+
+        .clipboard-items {
+            flex: 1;
+            background: var(--card-bg);
+            backdrop-filter: blur(30px);
+            border-radius: 16px;
+            overflow-y: auto;
+            padding: 0;
+            scrollbar-width: none;
+            box-shadow: 0 8px 32px var(--shadow-color);
+        }
+
+        .clipboard-item {
+            background: var(--card-bg-solid);
+            border-radius: 12px;
+            padding: 16px;
+            margin: 12px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid var(--border-color);
+            cursor: pointer;
+        }
+
+        .clipboard-item:hover {
+            background: var(--input-bg);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px var(--shadow-color);
+        }
+
+        .item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .item-header span:first-child {
+            color: var(--text-primary);
+            font-weight: 600;
+        }
+
+        .text-content {
+            background: var(--accent-bg);
+            padding: 12px;
+            border-radius: 10px;
+            border-left: 3px solid var(--accent-color);
+            font-size: 14px;
+            line-height: 1.5;
+            color: var(--text-primary);
+        }
+
+        .copy-button, .delete-button {
+            padding: 7px 14px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.2s;
+            background: var(--hover-bg);
+        }
+
+        .copy-button {
+            color: var(--green-color);
+        }
+
+        .delete-button {
+            color: var(--red-color);
+        }
+
+        .favorite-button {
+            background: none;
+            border: none;
+            font-size: 18px;
+            cursor: pointer;
+            padding: 0 8px 0 0;
+            color: var(--text-secondary);
+            transition: all 0.2s;
+            line-height: 1;
+        }
+
+        .favorite-button:hover {
+            transform: scale(1.2);
+            color: #ffd700;
+        }
+
+        .favorite-button.favorited {
+            color: #ffd700;
+        }
+
+        .favorite-button.favorited:hover {
+            color: var(--text-secondary);
+        }
+
+        .empty-state h3 {
+            color: var(--text-primary);
+        }
+
+        .empty-state p {
+            color: var(--text-secondary);
+        }
+
+        .content-type-badge {
+            background: var(--accent-bg);
+            color: var(--accent-color);
+        }
+
+        .clipboard-items::-webkit-scrollbar {
+            width: 0;
+            display: none;
+        }
+
+        .clipboard-item {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            padding: 16px;
+            margin: 12px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1px solid rgba(0, 0, 0, 0.06);
+            cursor: pointer;
+            position: relative;
+        }
+
+        .clipboard-item:hover {
+            background: rgba(255, 255, 255, 1);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+        }
+
+        .clipboard-item:active {
+            transform: scale(0.98);
+        }
+
+        .clipboard-item:first-child {
+            margin-top: 12px;
+        }
+
+        .clipboard-item:last-child {
+            margin-bottom: 12px;
+        }
+
+        .item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            font-size: 13px;
+            color: #86868b;
+            font-weight: 500;
+        }
+
+        .item-header span:first-child {
+            color: #1d1d1f;
+            font-weight: 600;
+        }
+
+        .item-content {
+            margin-bottom: 10px;
+            max-height: 80px;
+            overflow: hidden;
+        }
+
+        .text-content {
+            background: rgba(0, 122, 255, 0.05);
+            padding: 12px;
+            border-radius: 10px;
+            border-left: 3px solid #007aff;
+            font-size: 14px;
+            line-height: 1.5;
+            white-space: pre-wrap;
+            color: #1d1d1f;
+            font-family: 'SF Mono', 'Monaco', 'Consolas', monospace;
+        }
+
+        .image-preview {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: rgba(0, 122, 255, 0.05);
+            padding: 12px;
+            border-radius: 10px;
+            border-left: 3px solid #007aff;
+        }
+
+        .image-thumbnail {
+            width: 64px;
+            height: 64px;
+            border-radius: 10px;
+            object-fit: cover;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            background: #f5f5f7;
+        }
+
+        .image-info {
+            font-size: 14px;
+            color: #1d1d1f;
+            line-height: 1.4;
+        }
+
+        .image-info small {
+            color: #86868b;
+        }
+
+        .item-actions {
+            display: flex;
+            gap: 8px;
+            justify-content: flex-end;
+            margin-top: 12px;
+        }
+
+        .copy-button, .delete-button {
+            padding: 7px 14px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+            background: rgba(0, 0, 0, 0.05);
+        }
+
+        .copy-button {
+            color: #34c759;
+        }
+
+        .copy-button:hover {
+            background: rgba(52, 199, 89, 0.1);
+            transform: scale(1.05);
+        }
+
+        .delete-button {
+            color: #ff3b30;
+        }
+
+        .delete-button:hover {
+            background: rgba(255, 59, 48, 0.1);
+            transform: scale(1.05);
+        }
+
+        .copy-button:active, .delete-button:active {
+            transform: scale(0.95);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #86868b;
+        }
+
+        .empty-state h3 {
+            color: #1d1d1f;
+            margin-bottom: 8px;
+            font-weight: 600;
+            font-size: 20px;
+        }
+
+        .content-type-badge {
+            display: inline-block;
+            background: rgba(0, 122, 255, 0.1);
+            color: #007aff;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            margin-left: 8px;
+            font-weight: 600;
+        }
+
+        /* Модальное окно настроек */
+        .modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(10px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(30px);
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            border-radius: 16px;
+            padding: 24px;
+            max-width: 500px;
+            width: 90%;
+            color: #1d1d1f;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .modal-header h3 {
+            color: #1d1d1f;
+            font-weight: 600;
+            font-size: 20px;
+        }
+
+        .close-button {
+            background: rgba(0, 0, 0, 0.05);
+            border: none;
+            color: #86868b;
+            font-size: 20px;
+            cursor: pointer;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .close-button:hover {
+            background: rgba(0, 0, 0, 0.1);
+            color: #1d1d1f;
+        }
+
+        .hotkey-input {
+            width: 70%;
+            padding: 10px 12px;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            margin-right: 12px;
+            background: rgba(255, 255, 255, 0.9);
+            color: #1d1d1f;
+            font-size: 14px;
+        }
+
+        .hotkey-input:focus {
+            outline: none;
+            border-color: #007aff;
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1);
+        }
+
+        .save-button {
+            padding: 10px 18px;
+            background: #007aff;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+
+        .save-button:hover {
+            background: #0051d5;
+            transform: scale(1.02);
+        }
+
+        .save-button:active {
+            transform: scale(0.98);
+        }
+
+        /* Стили для чекбокса */
+        input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            accent-color: #007aff;
+            cursor: pointer;
+        }
+
+        label {
+            color: #1d1d1f;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        small {
+            color: #86868b;
+            font-size: 13px;
+        }
+
+        input[type="range"] {
+            accent-color: #007aff;
+        }
+
+        input[type="number"] {
+            padding: 8px;
+            border: 1px solid rgba(0, 0, 0, 0.1);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.9);
+            color: #1d1d1f;
+            font-size: 14px;
+        }
+
+        input[type="number"]:focus {
+            outline: none;
+            border-color: #007aff;
+            box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.1);
+        }
+
+        /* Модальное окно предпросмотра изображений */
+        .image-preview-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            backdrop-filter: blur(20px);
+            display: none;
+            justify-content: center;
+            align-items: center;
+            z-index: 2000;
+            animation: fadeIn 0.2s ease;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .image-preview-content {
+            max-width: 90vw;
+            max-height: 90vh;
+            position: relative;
+        }
+
+        .image-preview-content img {
+            max-width: 100%;
+            max-height: 90vh;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+            object-fit: contain;
+        }
+
+        .image-preview-close {
+            position: absolute;
+            top: -40px;
+            right: 0;
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            font-size: 24px;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .image-preview-close:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.1);
+        }
+
+        .image-preview-info {
+            position: absolute;
+            bottom: -40px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.8);
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="controls">
+            <div class="search-container">
+                <span class="search-icon">⌕</span>
+                <input type="text" id="searchInput" class="search-input" placeholder="Поиск по содержимому...">
+                <button id="searchClear" class="search-clear" style="display: none;">×</button>
+            </div>
+            <button id="favoritesButton" class="settings-button" title="Показать избранное">⭐ Избранное</button>
+            <button id="profilesButton" class="settings-button" title="Профили">📁 Профили</button>
+            <button id="themeToggle" class="theme-toggle" title="Переключить тему">◐</button>
+            <button id="settingsButton" class="settings-button">Настройки</button>
+            <button id="clearButton" class="clear-button">Очистить</button>
+        </div>
+
+        <div id="clipboardItems" class="clipboard-items">
+            <div class="empty-state">
+                <h3>Буфер обмена пуст</h3>
+                <p>Скопируйте что-нибудь, чтобы начать!</p>
+            </div>
+        </div>
+
+        <!-- Модальное окно настроек -->
+        <div id="settingsModal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>⚙️ Настройки</h3>
+                    <button id="closeSettings" class="close-button">×</button>
+                </div>
+                <div>
+                    <label>Горячие клавиши для показа/скрытия:</label><br>
+                    <input type="text" id="hotkeyInput" class="hotkey-input" placeholder="CommandOrControl+Shift+V">
+                    <button id="saveHotkey" class="save-button">Сохранить</button>
+                </div>
+                
+                <div style="margin-top: 20px;">
+                    <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                        <input type="checkbox" id="autoLaunchCheckbox" style="margin: 0;">
+                        <span>Запускать автоматически при включении компьютера</span>
+                    </label>
+                    <small style="color: #666; margin-top: 4px; display: block;">
+                        Приложение будет запускаться скрыто в фоне
+                    </small>
+                </div>
+
+                <div style="margin-top: 20px;">
+                    <label>Максимальное количество сохраняемых элементов:</label><br>
+                    <div style="display: flex; align-items: center; gap: 12px; margin-top: 8px;">
+                        <input type="range" id="maxItemsSlider" min="10" max="1000" value="100" 
+                               style="flex: 1; accent-color: #4a9eff;">
+                        <input type="number" id="maxItemsInput" min="10" max="10000" value="100" 
+                               style="width: 80px; padding: 8px; border: 1px solid #444; border-radius: 6px; 
+                                      background: #1a1a1a; color: #e0e0e0; text-align: center;">
+                        <button id="saveMaxItems" class="save-button" style="padding: 8px 12px;">Применить</button>
+                    </div>
+                    <small style="color: #666; margin-top: 4px; display: block;">
+                        От 10 до 10000 элементов. Больше элементов = больше памяти.
+                    </small>
+                    <div id="memoryUsage" style="color: #a0a0a0; font-size: 12px; margin-top: 4px;"></div>
+                </div>
+                
+                <!-- Футер с подсказками -->
+                <div style="margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--border-color); font-size: 13px; color: var(--text-secondary);">
+                    <div style="margin-bottom: 8px;">
+                        <strong style="color: var(--text-primary);">Подсказки:</strong>
+                    </div>
+                    <div style="margin-bottom: 4px;">• Клик по элементу = копирование + скрытие (затем Ctrl+V)</div>
+                    <div style="margin-bottom: 4px;">• Клик по изображению = полноэкранный просмотр</div>
+                    <div style="margin-bottom: 4px;">• Горячие клавиши - показать без потери фокуса</div>
+                    <div>• Поиск работает только по тексту</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Модальное окно предпросмотра изображений -->
+        <div id="imagePreviewModal" class="image-preview-modal">
+            <div class="image-preview-content">
+                <button id="imagePreviewClose" class="image-preview-close">×</button>
+                <img id="imagePreviewImg" src="" alt="Preview">
+                <div id="imagePreviewInfo" class="image-preview-info"></div>
+            </div>
+        </div>
+
+        <!-- Модальное окно профилей -->
+        <div id="profilesModal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h3>📁 Профили</h3>
+                    <button id="closeProfiles" class="close-button">×</button>
+                </div>
+                <div>
+                    <div style="margin-bottom: 20px;">
+                        <label>Создать новый профиль:</label><br>
+                        <input type="text" id="newProfileName" class="hotkey-input" placeholder="Например: Gmail аккаунт" style="width: 60%;">
+                        <button id="createProfile" class="save-button">Создать</button>
+                    </div>
+                    
+                    <div style="margin-bottom: 20px;">
+                        <label>Существующие профили:</label>
+                        <div id="profilesList" style="margin-top: 10px; max-height: 300px; overflow-y: auto;">
+                            <!-- Профили будут добавлены динамически -->
+                        </div>
+                    </div>
+                    
+                    <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-color); font-size: 13px; color: var(--text-secondary);">
+                        <div style="margin-bottom: 8px;">
+                            <strong style="color: var(--text-primary);">Как использовать:</strong>
+                        </div>
+                        <div style="margin-bottom: 4px;">• Создайте профиль для группы связанных элементов</div>
+                        <div style="margin-bottom: 4px;">• Нажмите "📁 В профиль" на элементе для добавления</div>
+                        <div>• Профили помогают организовать пароли и данные</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Модальное окно выбора профиля для элемента -->
+        <div id="addToProfileModal" class="modal">
+            <div class="modal-content" style="max-width: 400px;">
+                <div class="modal-header">
+                    <h3>📁 Добавить в профиль</h3>
+                    <button id="closeAddToProfile" class="close-button">×</button>
+                </div>
+                <div>
+                    <div id="profilesListForItem" style="max-height: 300px; overflow-y: auto;">
+                        <!-- Список профилей для выбора -->
+                    </div>
+                    <div style="margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border-color); text-align: center;">
+                        <button onclick="document.getElementById('addToProfileModal').style.display='none'; document.getElementById('profilesModal').style.display='flex';" 
+                                class="save-button">
+                            + Создать новый профиль
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Модальное окно просмотра профиля -->
+        <div id="viewProfileModal" class="modal">
+            <div class="modal-content" style="max-width: 700px;">
+                <div class="modal-header">
+                    <h3 id="viewProfileTitle">📁 Профиль</h3>
+                    <button id="closeViewProfile" class="close-button">×</button>
+                </div>
+                <div>
+                    <div id="profileItemsList" style="max-height: 500px; overflow-y: auto;">
+                        <!-- Элементы профиля -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+        
+        let clipboardItems = [];
+        let currentViewingProfile = null;
+        let profiles = [];
+        let selectedItemIdForProfile = null;
+        let searchTerm = '';
+        let searchTimeout = null; // Для debounce поиска
+        let showOnlyFavorites = false; // Фильтр избранного
+        let currentProfile = null; // Текущий выбранный профиль
+        const MAX_ITEMS = 50; // Максимум элементов для отображения
+
+        // Элементы DOM
+        const itemsContainer = document.getElementById('clipboardItems');
+        const searchInput = document.getElementById('searchInput');
+        const searchClear = document.getElementById('searchClear');
+        const themeToggle = document.getElementById('themeToggle');
+        const clearButton = document.getElementById('clearButton');
+        const favoritesButton = document.getElementById('favoritesButton');
+        const profilesButton = document.getElementById('profilesButton');
+        const settingsButton = document.getElementById('settingsButton');
+        const settingsModal = document.getElementById('settingsModal');
+        const closeSettings = document.getElementById('closeSettings');
+        const profilesModal = document.getElementById('profilesModal');
+        const closeProfiles = document.getElementById('closeProfiles');
+        const addToProfileModal = document.getElementById('addToProfileModal');
+        const closeAddToProfile = document.getElementById('closeAddToProfile');
+        const profilesListForItem = document.getElementById('profilesListForItem');
+        const viewProfileModal = document.getElementById('viewProfileModal');
+        const closeViewProfile = document.getElementById('closeViewProfile');
+        const viewProfileTitle = document.getElementById('viewProfileTitle');
+        const profileItemsList = document.getElementById('profileItemsList');
+        const newProfileName = document.getElementById('newProfileName');
+        const createProfile = document.getElementById('createProfile');
+        const profilesList = document.getElementById('profilesList');
+        const hotkeyInput = document.getElementById('hotkeyInput');
+        const saveHotkey = document.getElementById('saveHotkey');
+        const autoLaunchCheckbox = document.getElementById('autoLaunchCheckbox');
+        const maxItemsSlider = document.getElementById('maxItemsSlider');
+        const maxItemsInput = document.getElementById('maxItemsInput');
+        const saveMaxItems = document.getElementById('saveMaxItems');
+        const memoryUsage = document.getElementById('memoryUsage');
+
+        // Загружаем данные
+        async function loadItems() {
+            clipboardItems = await ipcRenderer.invoke('get-clipboard-items');
+            profiles = await ipcRenderer.invoke('get-profiles') || [];
+            const hotkey = await ipcRenderer.invoke('get-hotkey');
+            const autoLaunch = await ipcRenderer.invoke('get-autolaunch');
+            const maxItems = await ipcRenderer.invoke('get-max-items');
+            
+            hotkeyInput.value = hotkey;
+            autoLaunchCheckbox.checked = autoLaunch;
+            maxItemsSlider.value = maxItems;
+            maxItemsInput.value = maxItems;
+            
+            // Загружаем сохраненную тему
+            loadTheme();
+            
+            updateMemoryUsage();
+            renderItems();
+        }
+
+        // Управление темой
+        function loadTheme() {
+            const savedTheme = localStorage.getItem('theme') || 'light';
+            if (savedTheme === 'dark') {
+                document.body.classList.add('dark-theme');
+            }
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('dark-theme');
+            const isDark = document.body.classList.contains('dark-theme');
+            localStorage.setItem('theme', isDark ? 'dark' : 'light');
+        }
+
+        // Предпросмотр изображений
+        function showImagePreview(imageData, size) {
+            const imagePreviewModal = document.getElementById('imagePreviewModal');
+            const imagePreviewImg = document.getElementById('imagePreviewImg');
+            const imagePreviewInfo = document.getElementById('imagePreviewInfo');
+            
+            imagePreviewImg.src = imageData;
+            imagePreviewInfo.textContent = `Размер: ${size}`;
+            imagePreviewModal.style.display = 'flex';
+            
+            // Предзагрузка для плавности
+            const img = new Image();
+            img.onload = () => {
+                imagePreviewImg.src = imageData;
+            };
+            img.src = imageData;
+        }
+
+        function hideImagePreview() {
+            const imagePreviewModal = document.getElementById('imagePreviewModal');
+            const imagePreviewImg = document.getElementById('imagePreviewImg');
+            
+            imagePreviewModal.style.display = 'none';
+            imagePreviewImg.src = ''; // Освобождаем память
+        }
+
+        // Оптимизированное отображение элементов
+        function renderItems() {
+            let filteredItems = clipboardItems.filter(item => {
+                // Фильтр избранного
+                if (showOnlyFavorites && !item.favorite) return false;
+                
+                // Поиск
+                if (!searchTerm.trim()) return true;
+                
+                if (item.type === 'text') {
+                    return item.content.toLowerCase().includes(searchTerm.toLowerCase());
+                } else {
+                    return false;
+                }
+            });
+
+            // Сортируем: избранные первыми
+            const sortedItems = filteredItems.sort((a, b) => {
+                if (a.favorite && !b.favorite) return -1;
+                if (!a.favorite && b.favorite) return 1;
+                return 0;
+            });
+
+            // Обновляем текст кнопки избранного
+            if (favoritesButton) {
+                favoritesButton.textContent = showOnlyFavorites ? '⭐ Все' : '⭐ Избранное';
+                favoritesButton.style.background = showOnlyFavorites ? 'var(--accent-bg)' : 'var(--input-bg)';
+            }
+
+            if (sortedItems.length === 0) {
+                itemsContainer.innerHTML = `
+                    <div class="empty-state">
+                        <h3>${clipboardItems.length === 0 ? 'Буфер обмена пуст' : 'Ничего не найдено'}</h3>
+                        <p>${clipboardItems.length === 0 ? 'Скопируйте что-нибудь, чтобы начать!' : 'Попробуйте изменить поисковый запрос'}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            // Показываем только первые элементы для производительности
+            const itemsToShow = sortedItems.slice(0, MAX_ITEMS);
+            
+            // Используем DocumentFragment для лучшей производительности
+            const fragment = document.createDocumentFragment();
+            
+            itemsToShow.forEach(item => {
+                const div = document.createElement('div');
+                div.className = 'clipboard-item';
+                
+                // Клик по блоку копирует элемент (для всех типов)
+                div.onclick = () => pasteAndHide(item);
+                
+                const contentInfo = getContentInfo(item);
+                
+                div.innerHTML = `
+                    <div class="item-header">
+                        <span>
+                            <button class="favorite-button ${item.favorite ? 'favorited' : ''}" 
+                                    onclick="toggleFavorite(${item.id}); event.stopPropagation();" 
+                                    title="${item.favorite ? 'Убрать из избранного' : 'Добавить в избранное'}">
+                                ${item.favorite ? '★' : '☆'}
+                            </button>
+                            ${item.type === 'text' ? 'Текст' : 'Изображение'}${contentInfo.badge}
+                        </span>
+                        <span>${item.timestamp}</span>
+                    </div>
+                    <div class="item-content">
+                        ${item.type === 'text' 
+                            ? `<div class="text-content">${escapeHtml(truncateText(item.content, 200))}</div>`
+                            : `<div class="image-preview">
+                                 <img src="${item.content}" alt="Preview" class="image-thumbnail" 
+                                      onclick="showImagePreview('${item.content}', '${contentInfo.size}'); event.stopPropagation();"
+                                      onerror="this.style.display='none';" style="cursor: pointer;">
+                                 <div class="image-info" onclick="showImagePreview('${item.content}', '${contentInfo.size}'); event.stopPropagation();" style="cursor: pointer;">
+                                     Изображение<br>
+                                     <small>${contentInfo.size}</small><br>
+                                     <small style="color: var(--accent-color);">Клик для просмотра</small>
+                                 </div>
+                               </div>`
+                        }
+                    </div>
+                    <div class="item-actions" onclick="event.stopPropagation()">
+                        <button class="copy-button" onclick="copyItem(${JSON.stringify(item).replace(/"/g, '&quot;')})">Копировать</button>
+                        <button class="settings-button" onclick="showAddToProfileMenu(${item.id}); event.stopPropagation();" style="padding: 7px 14px; font-size: 13px;">📁 В профиль</button>
+                        <button class="delete-button" onclick="deleteItem(${item.id})">Удалить</button>
+                    </div>
+                `;
+                
+                fragment.appendChild(div);
+            });
+            
+            // Очищаем и добавляем все элементы одним разом
+            itemsContainer.innerHTML = '';
+            itemsContainer.appendChild(fragment);
+
+            if (filteredItems.length > MAX_ITEMS) {
+                const moreDiv = document.createElement('div');
+                moreDiv.style.cssText = 'text-align: center; padding: 20px; color: rgba(255,255,255,0.7);';
+                moreDiv.textContent = `... и еще ${filteredItems.length - MAX_ITEMS} элементов. Используйте поиск.`;
+                itemsContainer.appendChild(moreDiv);
+            }
+        }
+
+        // Debounced поиск для производительности
+        function performSearch(term) {
+            searchTerm = term;
+            
+            // Показываем/скрываем кнопку очистки
+            if (term.trim()) {
+                searchClear.style.display = 'block';
+            } else {
+                searchClear.style.display = 'none';
+            }
+            
+            // Отменяем предыдущий таймер
+            if (searchTimeout) {
+                clearTimeout(searchTimeout);
+            }
+            
+            // Устанавливаем новый таймер
+            searchTimeout = setTimeout(() => {
+                renderItems();
+            }, 150); // Задержка 150ms
+        }
+
+        // Очистка поиска
+        function clearSearch() {
+            searchInput.value = '';
+            searchClear.style.display = 'none';
+            performSearch('');
+        }
+
+        // Вспомогательные функции
+        function getContentInfo(item) {
+            if (item.type === 'text') {
+                const charCount = item.content.length;
+                let badge = `<span class="content-type-badge">${charCount} симв.</span>`;
+                return { badge, size: `${charCount} символов` };
+            } else {
+                const sizeKB = Math.round(item.content.length / 1024);
+                let badge = `<span class="content-type-badge">${sizeKB}KB</span>`;
+                return { badge, size: `${sizeKB} KB` };
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function truncateText(text, maxLength) {
+            return text.length > maxLength ? text.substring(0, maxLength) + '...' : text;
+        }
+
+        // Действия с элементами
+        async function copyItem(item) {
+            await ipcRenderer.invoke('copy-to-clipboard', item);
+        }
+
+        async function pasteAndHide(item) {
+            showNotification('Скопировано! Нажмите Ctrl+V для вставки');
+            await ipcRenderer.invoke('paste-and-hide', item);
+        }
+
+        async function deleteItem(itemId) {
+            clipboardItems = await ipcRenderer.invoke('delete-clipboard-item', itemId);
+            renderItems();
+        }
+
+        async function toggleFavorite(itemId) {
+            clipboardItems = await ipcRenderer.invoke('toggle-favorite', itemId);
+            renderItems();
+        }
+
+        async function clearAll() {
+            if (confirm('Вы уверены, что хотите очистить весь буфер обмена?')) {
+                clipboardItems = await ipcRenderer.invoke('clear-all-items');
+                renderItems();
+            }
+        }
+
+        function showNotification(message) {
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background: rgba(46, 213, 115, 0.9);
+                color: white;
+                padding: 12px 20px;
+                border-radius: 8px;
+                font-weight: bold;
+                z-index: 10000;
+            `;
+            notification.textContent = message;
+            document.body.appendChild(notification);
+            
+            setTimeout(() => notification.remove(), 2000);
+        }
+
+        // Обновление информации о памяти
+        function updateMemoryUsage() {
+            const maxItems = parseInt(maxItemsInput.value);
+            const currentItems = clipboardItems.length;
+            const estimatedMB = Math.round((maxItems * 50) / 1024); // Примерная оценка
+            
+            memoryUsage.textContent = `Текущий: ${currentItems} элементов. Примерное потребление памяти: ~${estimatedMB} МБ`;
+        }
+
+        // Синхронизация слайдера и поля ввода
+        function syncMaxItemsControls() {
+            maxItemsSlider.addEventListener('input', () => {
+                maxItemsInput.value = maxItemsSlider.value;
+                updateMemoryUsage();
+            });
+
+            maxItemsInput.addEventListener('input', () => {
+                const value = parseInt(maxItemsInput.value);
+                if (value >= 10 && value <= 10000) {
+                    if (value <= 1000) {
+                        maxItemsSlider.value = value;
+                    }
+                    updateMemoryUsage();
+                }
+            });
+        }
+
+        // События
+        searchInput.addEventListener('input', (e) => {
+            performSearch(e.target.value);
+        });
+
+        searchClear.addEventListener('click', clearSearch);
+
+        themeToggle.addEventListener('click', toggleTheme);
+
+        clearButton.addEventListener('click', clearAll);
+
+        favoritesButton.addEventListener('click', () => {
+            showOnlyFavorites = !showOnlyFavorites;
+            renderItems();
+        });
+
+        profilesButton.addEventListener('click', () => {
+            profilesModal.style.display = 'flex';
+            renderProfiles();
+        });
+
+        settingsButton.addEventListener('click', () => {
+            settingsModal.style.display = 'flex';
+        });
+
+        closeSettings.addEventListener('click', () => {
+            settingsModal.style.display = 'none';
+        });
+
+        closeProfiles.addEventListener('click', () => {
+            profilesModal.style.display = 'none';
+        });
+
+        // Функции для работы с профилями
+        function renderProfiles() {
+            if (!profiles || profiles.length === 0) {
+                profilesList.innerHTML = '<p style="color: var(--text-secondary); padding: 10px;">Профили отсутствуют. Создайте первый профиль!</p>';
+                return;
+            }
+            
+            profilesList.innerHTML = profiles.map(profile => `
+                <div style="padding: 10px; margin-bottom: 8px; background: var(--input-bg); border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
+                    <div onclick="viewProfile('${profile.id}')" style="flex: 1; cursor: pointer; padding-right: 10px;">
+                        <div style="font-weight: 600;">${profile.name}</div>
+                        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
+                            ${profile.items?.length || 0} элементов • Клик для просмотра
+                        </div>
+                    </div>
+                    <button onclick="deleteProfile('${profile.id}'); event.stopPropagation();" style="background: var(--red-color); color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer;">Удалить</button>
+                </div>
+            `).join('');
+        }
+
+        createProfile.addEventListener('click', async () => {
+            const name = newProfileName.value.trim();
+            if (!name) {
+                alert('Введите название профиля');
+                return;
+            }
+            
+            profiles = await ipcRenderer.invoke('create-profile', name);
+            newProfileName.value = '';
+            renderProfiles();
+        });
+
+        async function deleteProfile(profileId) {
+            if (confirm('Удалить этот профиль?')) {
+                profiles = await ipcRenderer.invoke('delete-profile', profileId);
+                renderProfiles();
+            }
+        }
+
+        // Функции для добавления элементов в профиль
+        function showAddToProfileMenu(itemId) {
+            selectedItemIdForProfile = itemId;
+            
+            if (!profiles || profiles.length === 0) {
+                alert('Сначала создайте профиль!\nНажмите "📁 Профили" → "Создать"');
+                return;
+            }
+            
+            renderProfilesForItem();
+            addToProfileModal.style.display = 'flex';
+        }
+
+        function renderProfilesForItem() {
+            profilesListForItem.innerHTML = profiles.map(profile => `
+                <div onclick="addItemToProfile('${profile.id}')" 
+                     style="padding: 12px; margin-bottom: 8px; background: var(--input-bg); border-radius: 8px; cursor: pointer; transition: all 0.2s;"
+                     onmouseover="this.style.background='var(--accent-bg)'" 
+                     onmouseout="this.style.background='var(--input-bg)'">
+                    <div style="font-weight: 600;">${profile.name}</div>
+                    <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">
+                        ${profile.items?.length || 0} элементов
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function addItemToProfile(profileId) {
+            const result = await ipcRenderer.invoke('add-item-to-profile', profileId, selectedItemIdForProfile);
+            if (result.success) {
+                profiles = result.profiles;
+                addToProfileModal.style.display = 'none';
+                showNotification('✅ Элемент добавлен в профиль!');
+            } else {
+                alert('Ошибка: ' + result.error);
+            }
+        }
+
+        closeAddToProfile.addEventListener('click', () => {
+            addToProfileModal.style.display = 'none';
+        });
+
+        closeViewProfile.addEventListener('click', () => {
+            viewProfileModal.style.display = 'none';
+        });
+
+        // Функция просмотра профиля
+        function viewProfile(profileId) {
+            const profile = profiles.find(p => p.id === profileId);
+            if (!profile) {
+                alert('Профиль не найден');
+                return;
+            }
+            
+            currentViewingProfile = profile;
+            viewProfileTitle.textContent = `📁 ${profile.name}`;
+            
+            if (!profile.items || profile.items.length === 0) {
+                profileItemsList.innerHTML = '<p style="color: var(--text-secondary); padding: 20px; text-align: center;">В этом профиле пока нет элементов.<br>Добавьте элементы через кнопку "📁 В профиль"</p>';
+            } else {
+                profileItemsList.innerHTML = profile.items.map(item => `
+                    <div style="padding: 12px; margin-bottom: 8px; background: var(--input-bg); border-radius: 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px;">
+                            <div style="flex: 1;">
+                                <div style="font-weight: 600; margin-bottom: 4px;">
+                                    ${item.type === 'text' ? '📝 Текст' : '🖼️ Изображение'}
+                                </div>
+                                <div style="font-size: 12px; color: var(--text-secondary);">
+                                    ${item.timestamp}
+                                </div>
+                            </div>
+                            <button onclick="removeItemFromProfile('${profile.id}', ${item.id}); event.stopPropagation();" 
+                                    style="background: var(--red-color); color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px;">
+                                Удалить
+                            </button>
+                        </div>
+                        <div style="background: var(--accent-bg); padding: 10px; border-radius: 6px; border-left: 3px solid var(--accent-color);">
+                            ${item.type === 'text' 
+                                ? `<div style="font-size: 13px; max-height: 100px; overflow: hidden; word-break: break-word;">${escapeHtml(item.content.substring(0, 200))}${item.content.length > 200 ? '...' : ''}</div>`
+                                : `<div style="font-size: 13px;">Изображение (${Math.round(item.content.length / 1024)} KB)</div>`
+                            }
+                        </div>
+                        <div style="margin-top: 8px; display: flex; gap: 8px;">
+                            <button onclick="copyItemFromProfile(${JSON.stringify(item).replace(/"/g, '&quot;')})" 
+                                    class="copy-button" style="font-size: 12px; padding: 5px 10px;">
+                                Копировать
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+            
+            profilesModal.style.display = 'none';
+            viewProfileModal.style.display = 'flex';
+        }
+
+        async function removeItemFromProfile(profileId, itemId) {
+            if (confirm('Удалить этот элемент из профиля?')) {
+                const result = await ipcRenderer.invoke('remove-item-from-profile', profileId, itemId);
+                if (result.success) {
+                    profiles = result.profiles;
+                    viewProfile(profileId); // Обновляем отображение
+                    showNotification('✅ Элемент удалён из профиля');
+                } else {
+                    alert('Ошибка: ' + result.error);
+                }
+            }
+        }
+
+        async function copyItemFromProfile(item) {
+            await ipcRenderer.invoke('copy-to-clipboard', item);
+            showNotification('✅ Скопировано! Нажмите Ctrl+V для вставки');
+        }
+
+        // Обработчики модального окна предпросмотра
+        const imagePreviewModal = document.getElementById('imagePreviewModal');
+        const imagePreviewClose = document.getElementById('imagePreviewClose');
+        
+        imagePreviewClose.addEventListener('click', hideImagePreview);
+        
+        imagePreviewModal.addEventListener('click', (e) => {
+            if (e.target === imagePreviewModal) {
+                hideImagePreview();
+            }
+        });
+        
+        // Закрытие по Escape
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (imagePreviewModal.style.display === 'flex') {
+                    hideImagePreview();
+                } else if (settingsModal.style.display === 'flex') {
+                    settingsModal.style.display = 'none';
+                }
+            }
+        });
+
+        saveHotkey.addEventListener('click', async () => {
+            const newHotkey = hotkeyInput.value.trim();
+            if (newHotkey) {
+                const result = await ipcRenderer.invoke('set-hotkey', newHotkey);
+                if (result.success) {
+                    settingsModal.style.display = 'none';
+                    alert('Горячие клавиши успешно изменены!');
+                } else {
+                    alert('Ошибка: ' + result.error);
+                }
+            }
+        });
+
+        // Обработчик автозапуска
+        autoLaunchCheckbox.addEventListener('change', async () => {
+            const enabled = autoLaunchCheckbox.checked;
+            const result = await ipcRenderer.invoke('set-autolaunch', enabled);
+            
+            if (result.success) {
+                const message = enabled 
+                    ? 'Автозапуск включен! Приложение будет запускаться при включении компьютера.'
+                    : 'Автозапуск отключен.';
+                showNotification(message);
+            }
+        });
+
+        // Обработчик изменения количества элементов
+        saveMaxItems.addEventListener('click', async () => {
+            const maxItems = parseInt(maxItemsInput.value);
+            
+            if (maxItems < 10 || maxItems > 10000) {
+                alert('Количество должно быть от 10 до 10000');
+                return;
+            }
+            
+            const result = await ipcRenderer.invoke('set-max-items', maxItems);
+            
+            if (result.success) {
+                showNotification(`Лимит установлен: ${maxItems} элементов`);
+                updateMemoryUsage();
+            } else {
+                alert('Ошибка: ' + result.error);
+            }
+        });
+
+        // Слушаем обновления
+        ipcRenderer.on('clipboard-updated', (event, newItems) => {
+            clipboardItems = newItems;
+            updateMemoryUsage();
+            renderItems();
+        });
+
+        // Загружаем при старте
+        loadItems();
+        syncMaxItemsControls();
+    </script>
+</body>
+</html>

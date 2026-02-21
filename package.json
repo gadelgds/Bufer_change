@@ -1,0 +1,84 @@
+{
+  "name": "clipboard-manager",
+  "version": "1.0.0",
+  "description": "Менеджер буфера обмена для хранения текста и изображений",
+  "main": "electron-simple.js",
+  "scripts": {
+    "start": "electron .",
+    "simple": "electron electron-simple.js",
+    "dev": "concurrently \"npm run dev-react\" \"wait-on http://localhost:3002 && electron .\"",
+    "dev-react": "react-scripts start",
+    "build": "react-scripts build",
+    "build-electron": "electron-builder",
+    "dist": "electron-builder --publish=never"
+  },
+  "keywords": [
+    "clipboard",
+    "manager",
+    "electron",
+    "clipboard-history",
+    "clipboard-manager",
+    "productivity",
+    "windows",
+    "desktop-app"
+  ],
+  "author": "Clipboard Manager Contributors",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yourusername/clipboard-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/yourusername/clipboard-manager/issues"
+  },
+  "homepage": "https://github.com/yourusername/clipboard-manager#readme",
+  "devDependencies": {
+    "concurrently": "^7.6.0",
+    "electron": "^22.0.0",
+    "electron-builder": "^23.6.0",
+    "wait-on": "^7.0.1"
+  },
+  "dependencies": {
+    "clipboard": "^2.0.11",
+    "electron-store": "^8.2.0",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "react-scripts": "5.0.1",
+    "robotjs": "^0.6.0"
+  },
+  "homepage": "./",
+  "build": {
+    "appId": "com.clipboard.manager",
+    "productName": "Clipboard Manager",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron-simple.js",
+      "simple-fixed.html",
+      "node_modules/**/*"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createStartMenuShortcut": true,
+      "createDesktopShortcut": true,
+      "runAfterFinish": true
+    }
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  }
+}
