@@ -1165,23 +1165,186 @@
         });
 
         // Функции для работы с профилями
+        let editingProfileId = null;
+        
+        function startEditProfile(profileId) {
+            editingProfileId = profileId;
+            renderProfiles();
+        }
+        
+        function cancelEditProfile() {
+            editingProfileId = null;
+            renderProfiles();
+        }
+        
+        async function saveProfileName(profileId) {
+            const input = document.getElementById(`editProfileInput_${profileId}`);
+            const newName = input.value.trim();
+            
+            if (!newName) {
+                alert('Название профиля не может быть пустым');
+                return;
+            }
+            
+            profiles = await ipcRenderer.invoke('rename-profile', profileId, newName);
+            editingProfileId = null;
+            renderProfiles();
+            showNotification('✅ Название профиля изменено!');
+        }
+        
+        async function deleteProfile(profileId) {
+            if (confirm('Удалить этот профиль?')) {
+                profiles = await ipcRenderer.invoke('delete-profile', profileId);
+                renderProfiles();
+            }
+        }
+        
+        async function moveItemInProfile(profileId, itemIndex, direction) {
+            const result = await ipcRenderer.invoke('move-item-in-profile', profileId, itemIndex, direction);
+            if (result.success) {
+                profiles = result.profiles;
+                viewProfile(profileId); // Обновляем отображение
+            } else {
+                alert('Ошибка: ' + result.error);
+            }
+        }
+        
+        // Функция просмотра профиля
+        function viewProfile(profileId) {
+            const profile = profiles.find(p => p.id === profileId);
+            if (!profile) {
+                alert('Профиль не найден');
+                return;
+            }
+            
+            currentViewingProfile = profile;
+            viewProfileTitle.textContent = `📁 ${profile.name}`;
+            
+            if (!profile.items || profile.items.length === 0) {
+                profileItemsList.innerHTML = '<p style="color: var(--text-secondary); padding: 20px; text-align: center;">В этом профиле пока нет элементов.<br>Добавьте элементы через кнопку "📁 В профиль"</p>';
+            } else {
+                profileItemsList.innerHTML = profile.items.map((item, index) => `
+                    <div style="padding: 12px; margin-bottom: 8px; background: var(--input-bg); border-radius: 8px;">
+                        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px;">
+                            <div style="flex: 1;">
+                                <div style="font-weight: 600; margin-bottom: 4px;">
+                                    ${item.type === 'text' ? '📝 Текст' : '🖼️ Изображение'}
+                                </div>
+                                <div style="font-size: 12px; color: var(--text-secondary);">
+                                    ${item.timestamp}
+                                </div>
+                            </div>
+                            <div style="display: flex; gap: 6px;">
+                                <button onclick="moveItemInProfile('${profile.id}', ${index}, 'up'); event.stopPropagation();" 
+                                        ${index === 0 ? 'disabled' : ''}
+                                        style="background: ${index === 0 ? 'var(--hover-bg)' : 'var(--accent-bg)'}; color: var(--accent-color); border: none; padding: 5px 10px; border-radius: 5px; cursor: ${index === 0 ? 'not-allowed' : 'pointer'}; opacity: ${index === 0 ? '0.3' : '1'};"
+                                        title="Переместить вверх">
+                                    ↑
+                                </button>
+                                <button onclick="moveItemInProfile('${profile.id}', ${index}, 'down'); event.stopPropagation();" 
+                                        ${index === profile.items.length - 1 ? 'disabled' : ''}
+                                        style="background: ${index === profile.items.length - 1 ? 'var(--hover-bg)' : 'var(--accent-bg)'}; color: var(--accent-color); border: none; padding: 5px 10px; border-radius: 5px; cursor: ${index === profile.items.length - 1 ? 'not-allowed' : 'pointer'}; opacity: ${index === profile.items.length - 1 ? '0.3' : '1'};"
+                                        title="Переместить вниз">
+                                    ↓
+                                </button>
+                                <button onclick="removeItemFromProfile('${profile.id}', ${item.id}); event.stopPropagation();" 
+                                        style="background: var(--red-color); color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px;">
+                                    Удалить
+                                </button>
+                            </div>
+                        </div>
+                        <div style="background: var(--accent-bg); padding: 10px; border-radius: 6px; border-left: 3px solid var(--accent-color);">
+                            ${item.type === 'text' 
+                                ? `<div style="font-size: 13px; max-height: 100px; overflow: hidden; word-break: break-word;">${escapeHtml(item.content.substring(0, 200))}${item.content.length > 200 ? '...' : ''}</div>`
+                                : `<div style="font-size: 13px;">Изображение (${Math.round(item.content.length / 1024)} KB)</div>`
+                            }
+                        </div>
+                        <div style="margin-top: 8px; display: flex; gap: 8px;">
+                            <button onclick="copyItemFromProfile(${JSON.stringify(item).replace(/"/g, '&quot;')})" 
+                                    class="copy-button" style="font-size: 12px; padding: 5px 10px;">
+                                Копировать
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            }
+            
+            profilesModal.style.display = 'none';
+            viewProfileModal.style.display = 'flex';
+        }
+
+        async function removeItemFromProfile(profileId, itemId) {
+            if (confirm('Удалить этот элемент из профиля?')) {
+                const result = await ipcRenderer.invoke('remove-item-from-profile', profileId, itemId);
+                if (result.success) {
+                    profiles = result.profiles;
+                    viewProfile(profileId); // Обновляем отображение
+                    showNotification('✅ Элемент удалён из профиля');
+                } else {
+                    alert('Ошибка: ' + result.error);
+                }
+            }
+        }
+        
+        // Делаем функции глобальными для onclick
+        window.startEditProfile = startEditProfile;
+        window.cancelEditProfile = cancelEditProfile;
+        window.saveProfileName = saveProfileName;
+        window.moveItemInProfile = moveItemInProfile;
+        window.deleteProfile = deleteProfile;
+        window.viewProfile = viewProfile;
+        window.removeItemFromProfile = removeItemFromProfile;
+        window.copyItemFromProfile = copyItemFromProfile;
+        
+        async function copyItemFromProfile(item) {
+            await ipcRenderer.invoke('copy-to-clipboard', item);
+            showNotification('✅ Скопировано! Нажмите Ctrl+V для вставки');
+        }
+        
         function renderProfiles() {
             if (!profiles || profiles.length === 0) {
                 profilesList.innerHTML = '<p style="color: var(--text-secondary); padding: 10px;">Профили отсутствуют. Создайте первый профиль!</p>';
                 return;
             }
             
-            profilesList.innerHTML = profiles.map(profile => `
-                <div style="padding: 10px; margin-bottom: 8px; background: var(--input-bg); border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
-                    <div onclick="viewProfile('${profile.id}')" style="flex: 1; cursor: pointer; padding-right: 10px;">
-                        <div style="font-weight: 600;">${profile.name}</div>
-                        <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
-                            ${profile.items?.length || 0} элементов • Клик для просмотра
+            profilesList.innerHTML = profiles.map(profile => {
+                if (editingProfileId === profile.id) {
+                    return `
+                        <div style="padding: 10px; margin-bottom: 8px; background: var(--input-bg); border-radius: 8px; display: flex; gap: 8px; align-items: center;">
+                            <input type="text" id="editProfileInput_${profile.id}" value="${profile.name}" 
+                                   style="flex: 1; padding: 8px; border: 2px solid var(--accent-color); border-radius: 6px; background: var(--card-bg-solid); color: var(--text-primary); font-size: 14px;">
+                            <button onclick="saveProfileName('${profile.id}')" style="background: var(--green-color); color: white; border: none; padding: 6px 12px; border-radius: 5px; cursor: pointer;">✓</button>
+                            <button onclick="cancelEditProfile()" style="background: var(--red-color); color: white; border: none; padding: 6px 12px; border-radius: 5px; cursor: pointer;">✕</button>
+                        </div>
+                    `;
+                }
+                
+                return `
+                    <div style="padding: 10px; margin-bottom: 8px; background: var(--input-bg); border-radius: 8px; display: flex; justify-content: space-between; align-items: center;">
+                        <div onclick="viewProfile('${profile.id}')" style="flex: 1; cursor: pointer; padding-right: 10px;">
+                            <div style="font-weight: 600;">${profile.name}</div>
+                            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">
+                                ${profile.items?.length || 0} элементов • Клик для просмотра
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 6px;">
+                            <button onclick="startEditProfile('${profile.id}'); event.stopPropagation();" 
+                                    style="background: var(--accent-bg); color: var(--accent-color); border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer;" 
+                                    title="Редактировать">✏️</button>
+                            <button onclick="deleteProfile('${profile.id}'); event.stopPropagation();" 
+                                    style="background: var(--red-color); color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer;">Удалить</button>
                         </div>
                     </div>
-                    <button onclick="deleteProfile('${profile.id}'); event.stopPropagation();" style="background: var(--red-color); color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer;">Удалить</button>
-                </div>
-            `).join('');
+                `;
+            }).join('');
+            
+            // Фокус на поле ввода при редактировании
+            if (editingProfileId) {
+                setTimeout(() => {
+                    const input = document.getElementById(`editProfileInput_${editingProfileId}`);
+                    if (input) input.focus();
+                }, 0);
+            }
         }
 
         createProfile.addEventListener('click', async () => {
@@ -1195,13 +1358,6 @@
             newProfileName.value = '';
             renderProfiles();
         });
-
-        async function deleteProfile(profileId) {
-            if (confirm('Удалить этот профиль?')) {
-                profiles = await ipcRenderer.invoke('delete-profile', profileId);
-                renderProfiles();
-            }
-        }
 
         // Функции для добавления элементов в профиль
         function showAddToProfileMenu(itemId) {
@@ -1248,74 +1404,6 @@
         closeViewProfile.addEventListener('click', () => {
             viewProfileModal.style.display = 'none';
         });
-
-        // Функция просмотра профиля
-        function viewProfile(profileId) {
-            const profile = profiles.find(p => p.id === profileId);
-            if (!profile) {
-                alert('Профиль не найден');
-                return;
-            }
-            
-            currentViewingProfile = profile;
-            viewProfileTitle.textContent = `📁 ${profile.name}`;
-            
-            if (!profile.items || profile.items.length === 0) {
-                profileItemsList.innerHTML = '<p style="color: var(--text-secondary); padding: 20px; text-align: center;">В этом профиле пока нет элементов.<br>Добавьте элементы через кнопку "📁 В профиль"</p>';
-            } else {
-                profileItemsList.innerHTML = profile.items.map(item => `
-                    <div style="padding: 12px; margin-bottom: 8px; background: var(--input-bg); border-radius: 8px;">
-                        <div style="display: flex; justify-content: space-between; align-items: start; margin-bottom: 8px;">
-                            <div style="flex: 1;">
-                                <div style="font-weight: 600; margin-bottom: 4px;">
-                                    ${item.type === 'text' ? '📝 Текст' : '🖼️ Изображение'}
-                                </div>
-                                <div style="font-size: 12px; color: var(--text-secondary);">
-                                    ${item.timestamp}
-                                </div>
-                            </div>
-                            <button onclick="removeItemFromProfile('${profile.id}', ${item.id}); event.stopPropagation();" 
-                                    style="background: var(--red-color); color: white; border: none; padding: 5px 10px; border-radius: 5px; cursor: pointer; font-size: 12px;">
-                                Удалить
-                            </button>
-                        </div>
-                        <div style="background: var(--accent-bg); padding: 10px; border-radius: 6px; border-left: 3px solid var(--accent-color);">
-                            ${item.type === 'text' 
-                                ? `<div style="font-size: 13px; max-height: 100px; overflow: hidden; word-break: break-word;">${escapeHtml(item.content.substring(0, 200))}${item.content.length > 200 ? '...' : ''}</div>`
-                                : `<div style="font-size: 13px;">Изображение (${Math.round(item.content.length / 1024)} KB)</div>`
-                            }
-                        </div>
-                        <div style="margin-top: 8px; display: flex; gap: 8px;">
-                            <button onclick="copyItemFromProfile(${JSON.stringify(item).replace(/"/g, '&quot;')})" 
-                                    class="copy-button" style="font-size: 12px; padding: 5px 10px;">
-                                Копировать
-                            </button>
-                        </div>
-                    </div>
-                `).join('');
-            }
-            
-            profilesModal.style.display = 'none';
-            viewProfileModal.style.display = 'flex';
-        }
-
-        async function removeItemFromProfile(profileId, itemId) {
-            if (confirm('Удалить этот элемент из профиля?')) {
-                const result = await ipcRenderer.invoke('remove-item-from-profile', profileId, itemId);
-                if (result.success) {
-                    profiles = result.profiles;
-                    viewProfile(profileId); // Обновляем отображение
-                    showNotification('✅ Элемент удалён из профиля');
-                } else {
-                    alert('Ошибка: ' + result.error);
-                }
-            }
-        }
-
-        async function copyItemFromProfile(item) {
-            await ipcRenderer.invoke('copy-to-clipboard', item);
-            showNotification('✅ Скопировано! Нажмите Ctrl+V для вставки');
-        }
 
         // Обработчики модального окна предпросмотра
         const imagePreviewModal = document.getElementById('imagePreviewModal');

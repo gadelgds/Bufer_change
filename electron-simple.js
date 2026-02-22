@@ -422,6 +422,57 @@ ipcMain.handle('remove-item-from-profile', (event, profileId, itemId) => {
   }
 });
 
+ipcMain.handle('rename-profile', (event, profileId, newName) => {
+  try {
+    const profile = profiles.find(p => p.id === profileId);
+    
+    if (!profile) {
+      return profiles;
+    }
+    
+    profile.name = newName;
+    store.set('profiles', profiles);
+    console.log(`Профиль ${profileId} переименован в "${newName}"`);
+    
+    return profiles;
+  } catch (error) {
+    console.error('Ошибка переименования профиля:', error.message);
+    return profiles;
+  }
+});
+
+ipcMain.handle('move-item-in-profile', (event, profileId, itemIndex, direction) => {
+  try {
+    const profile = profiles.find(p => p.id === profileId);
+    
+    if (!profile) {
+      return { success: false, error: 'Профиль не найден' };
+    }
+    
+    if (!profile.items || profile.items.length === 0) {
+      return { success: false, error: 'В профиле нет элементов' };
+    }
+    
+    const newIndex = direction === 'up' ? itemIndex - 1 : itemIndex + 1;
+    
+    // Проверяем границы
+    if (newIndex < 0 || newIndex >= profile.items.length) {
+      return { success: false, error: 'Невозможно переместить элемент' };
+    }
+    
+    // Меняем элементы местами
+    [profile.items[itemIndex], profile.items[newIndex]] = [profile.items[newIndex], profile.items[itemIndex]];
+    
+    store.set('profiles', profiles);
+    console.log(`Элемент ${itemIndex} перемещён ${direction} в профиле ${profile.name}`);
+    
+    return { success: true, profiles: profiles };
+  } catch (error) {
+    console.error('Ошибка перемещения элемента:', error.message);
+    return { success: false, error: error.message };
+  }
+});
+
 app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {

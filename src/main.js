@@ -111,6 +111,15 @@ ipcMain.handle('clear-all-items', () => {
   return [];
 });
 
+ipcMain.handle('get-profiles', () => {
+  return store.get('profiles', []);
+});
+
+ipcMain.handle('save-profiles', (event, profiles) => {
+  store.set('profiles', profiles);
+  return profiles;
+});
+
 app.whenReady().then(createWindow);
 
 app.on('window-all-closed', () => {
